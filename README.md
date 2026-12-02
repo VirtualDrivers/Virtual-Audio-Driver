@@ -1,5 +1,5 @@
 > [!WARNING]
-> This software is in beta and requires test signing to be enabled.
+> This software is in beta. Use a driver package signed by the Microsoft Hardware Dev Center on a system with Secure Boot enabled.
 
 > [!NOTE]
 > Software Developers/Organizations: Looking to implement Virtual speakers/mics into your app? For advanced/custom functionality like named pipes, shared memory buffers (for no-latency audio), direct integration with your existing apps, and more; Contact us for quotes on a custom build! contact@mikethetech.com
@@ -48,7 +48,7 @@ By installing these drivers, you can process or forward audio without physical h
 
 ## Compatibility
 
-- **OS**: Windows 10 (Build 1903 and above) and Windows 11  
+- **OS**: Windows 10 version 2004 (build 19041) or later, including Windows 11
 - **Architecture**: x64 (tested); ARM64  
 
 ---
@@ -62,17 +62,18 @@ By installing these drivers, you can process or forward audio without physical h
    ```
    *Note: A production-signed driver can skip this step.*
 
-2. **Open Device Manager**
-   - Choose **Audio inputs and outputs**, then in the top **Action** menu, choose **Add Legacy Hardware**.
-   - Choose **Install the hardware that I manually select from a list (Advanced)**
-   - Choose **Sound, video and game controllers**
-   - Choose "Have Disk..." and locate the **VirtualAudioDriver.inf**
+2. **Install the Driver and Create the Device**
+   - Extract the release ZIP and keep the INF, SYS, and CAT files together.
+   - In Device Manager, select the computer name and choose **Action → Add legacy hardware** to create the virtual audio device.
+   - Choose **Install the hardware that I manually select from a list (Advanced)**.
+   - Choose **Sound, video and game controllers**.
+   - Choose **Have Disk…** and select **VirtualAudioDriver.inf** from the extracted files.
    - Continue with the installation.
 
 3. **Verify Installation**  
    - Open **Device Manager**.  
-   - Check under **Sound, video and game controllers** for “Virtual Audio Driver” (speaker).  
-   - Check under **Audio inputs and outputs** for “Virtual Mic Driver” (microphone).
+   - Check under **Sound, video and game controllers** for the Virtual Audio Driver device. Open its properties and confirm that Windows reports it is working.
+   - In **Settings → System → Sound**, confirm that the virtual speaker is listed under **Output** and the virtual microphone under **Input**.
 
 ---
 
