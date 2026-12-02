@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-2022
+    runs-on: ${{ matrix.platform == 'ARM64' && 'windows-11-arm' || 'windows-2022' }}
     strategy:
       fail-fast: false
       matrix:
@@ -26,6 +26,8 @@ jobs:
 
       - name: Set up MSBuild
         uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57
+        with:
+          msbuild-architecture: ${{ matrix.platform == 'ARM64' && 'arm64' || 'x86' }}
 
       - name: Install the Windows Driver Kit
         shell: pwsh
@@ -69,4 +71,41 @@ jobs:
             ${{ matrix.platform }}/${{ matrix.configuration }}/package/VirtualAudioDriver.inf
             ${{ matrix.platform }}/${{ matrix.configuration }}/package/VirtualAudioDriver.sys
             ${{ matrix.platform }}/${{ matrix.configuration }}/package/virtualaudiodriver.cat
+          if-no-files-found: error
+
+      - name: Create a Microsoft signing submission cabinet
+        if: matrix.configuration == 'Release'
+        shell: pwsh
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = "$env:PLATFORM\Release\package"
+          $symbols = "Source\Main\$env:PLATFORM\Release\VirtualAudioDriver.pdb"
+          New-Item -ItemType Directory -Path submission | Out-Null
+          $cab = "VirtualAudioDriver-$env:PLATFORM.cab"
+          @(
+            '.OPTION EXPLICIT'
+            ".Set CabinetNameTemplate=$cab"
+            '.Set DiskDirectoryTemplate=submission'
+            '.Set DestinationDir=VirtualAudioDriver'
+            '.Set Cabinet=on'
+            '.Set Compress=on'
+            '.Set CompressionType=MSZIP'
+            ('"{0}\VirtualAudioDriver.inf"' -f $package)
+            ('"{0}\VirtualAudioDriver.sys"' -f $package)
+            ('"{0}\virtualaudiodriver.cat"' -f $package)
+            ('"{0}"' -f $symbols)
+          ) | Set-Content -Encoding ascii submission\build.ddf
+          makecab.exe /f submission\build.ddf
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          expand.exe -D "submission\$cab"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload the unsigned signing submission
+        if: matrix.configuration == 'Release'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: Microsoft-signing-submission-${{ matrix.platform }}
+          path: submission/*.cab
           if-no-files-found: error
