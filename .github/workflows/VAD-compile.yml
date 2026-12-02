@@ -29,19 +29,46 @@ jobs:
         with:
           msbuild-architecture: ${{ matrix.platform == 'ARM64' && 'arm64' || 'x86' }}
 
-      - name: Install the Windows Driver Kit
+      - name: Install the Windows Driver Kit for Visual Studio 2022
+        if: matrix.platform == 'x64'
         shell: pwsh
         run: |
           choco install windowsdriverkit11 -y --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install the Windows SDK and WDK for Visual Studio 2026
+        if: matrix.platform == 'ARM64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installers = [ordered]@{
+            'winsdksetup.exe' = 'https://download.microsoft.com/download/e6cfffdc-0d3e-4c6c-96d7-d491da459a07/KIT_BUNDLE_WINDOWSSDK_MEDIACREATION/winsdksetup.exe'
+            'wdksetup.exe' = 'https://download.microsoft.com/download/7f6c3e33-ae01-40a4-bc55-9919a91ca1b3/KIT_BUNDLE_WDK_MEDIACREATION/wdksetup.exe'
+          }
+          foreach ($name in $installers.Keys) {
+            $setup = Join-Path $env:RUNNER_TEMP $name
+            Invoke-WebRequest -Uri $installers[$name] -OutFile $setup
+            $signature = Get-AuthenticodeSignature -LiteralPath $setup
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation(,|$)') {
+              throw "Windows could not validate Microsoft's signature on $name."
+            }
+            $log = Join-Path $env:RUNNER_TEMP "$name.log"
+            $result = Start-Process -FilePath $setup -ArgumentList "/quiet /norestart /log `"$log`"" -Wait -PassThru
+            if ($result.ExitCode -notin 0, 3010) { throw "$name exited with code $($result.ExitCode)." }
+          }
+          $kits = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots' -Name KitsRoot10).KitsRoot10
+          if (!(Test-Path (Join-Path $kits 'build\10.0.28000.0\bin\Microsoft.DriverKit.Build.Tasks.18.0.dll'))) {
+            throw 'The Visual Studio 2026 driver build tasks are missing from the installed WDK.'
+          }
 
       - name: Build the driver package
         shell: pwsh
         env:
           CONFIGURATION: ${{ matrix.configuration }}
           PLATFORM: ${{ matrix.platform }}
+          WDK_BUILD: ${{ matrix.platform == 'ARM64' && '10.0.28000.0' || '10.0.26100.0' }}
         run: |
-          msbuild VirtualAudioDriver.sln /m /t:Build /p:Configuration="$env:CONFIGURATION" /p:Platform="$env:PLATFORM" /p:SignMode=Off /p:Inf2CatUseLocalTime=true /v:minimal
+          msbuild VirtualAudioDriver.sln /m /t:Build /p:Configuration="$env:CONFIGURATION" /p:Platform="$env:PLATFORM" /p:WindowsTargetPlatformVersion="$env:WDK_BUILD" /p:SignMode=Off /p:Inf2CatUseLocalTime=true /v:minimal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify the package
